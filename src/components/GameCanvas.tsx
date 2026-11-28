@@ -1,13 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createGame, updateGame, handleJump } from "../game/Game";
 import type { GameState, Particle, SmokeParticle } from "../game/types";
-import {
-  computeViewport,
-  screenToWorld,
-  GROUND_HEIGHT,
-  STEP_MS,
-  type Viewport,
-} from "../game/world";
+import { computeViewport, screenToWorld, STEP_MS, type Viewport } from "../game/world";
+import { SCENES, parseSceneParam, sceneIndexForScore } from "../game/scenes";
+import { createSky, drawSky, resetSky, setReducedMotion, stepSky } from "../game/sky";
 import type { SubmitScoreResult } from "../api/leaderboard";
 import ScoreForm from "./ScoreForm";
 import Leaderboard from "./Leaderboard";
@@ -27,6 +23,14 @@ const MAX_DPR = 2;
 /** After a long pause (background tab), don't try to catch up more than this. */
 const MAX_FRAME_MS = 250;
 
+/**
+ * DEV ONLY: `?scene=storm` (or a 1-based number) starts the scene cycle at that
+ * scene, to check each one without playing 20 jumps. Visual only; the score and
+ * physics are unchanged. `import.meta.env.DEV` is false in production builds,
+ * so this is always 0 there and the URL param is ignored.
+ */
+const START_SCENE = import.meta.env.DEV ? parseSceneParam(window.location.search) : 0;
+
 const POTATO_SPOTS = [
   { x: -15, y: -8, r: 4 },
   { x: 10, y: 5, r: 3 },
@@ -39,6 +43,8 @@ export default function GameCanvas() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const gameRef = useRef<GameState>(createGame());
   const viewportRef = useRef<Viewport>(computeViewport(window.innerWidth, window.innerHeight));
+  // Sky/weather state with its object pools: created once, reset in place.
+  const [sky] = useState(() => createSky(START_SCENE));
 
   // `phase` drives what React renders; `phaseRef` is the same value for the
   // animation loop and pointer handlers, which are set up once and must not
@@ -145,6 +151,12 @@ export default function GameCanvas() {
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(container);
 
+    // Reduced motion: instant scene changes, no twinkle, lighter rain, no lightning.
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const applyMotion = () => setReducedMotion(sky, motionQuery.matches);
+    applyMotion();
+    motionQuery.addEventListener("change", applyMotion);
+
     // --- Simulation (fixed 60 steps/s) -------------------------------------
     // Physics advances in fixed steps so a 120Hz phone plays at the same speed
     // as a 60Hz monitor. Rendering still happens once per display frame.
@@ -161,6 +173,9 @@ export default function GameCanvas() {
           goTo("submit");
         }
       }
+
+      // Visual only: the scene follows the jump count, physics never reads it.
+      stepSky(sky, sceneIndexForScore(game.score, START_SCENE), view);
 
       for (const p of particlesRef.current) {
         p.x += p.vx;
@@ -187,29 +202,10 @@ export default function GameCanvas() {
       const view = viewportRef.current;
       const game = gameRef.current;
 
-      // Screen space (CSS pixels): sky and ground span the whole screen.
+      // Screen space (CSS pixels): sky, weather, side walls and ground span
+      // the whole screen. Everything drawn after this sits on top of it.
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, view.screenWidth, view.screenHeight);
-
-      const sky = ctx.createLinearGradient(0, 0, 0, view.screenHeight);
-      sky.addColorStop(0, "#87CEEB");
-      sky.addColorStop(1, "#E0F6FF");
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, view.screenWidth, view.screenHeight);
-
-      // Ultrawide screens: shade the area beyond the world's side walls.
-      if (view.offsetX > 0.5) {
-        ctx.fillStyle = "rgba(46, 125, 50, 0.18)";
-        ctx.fillRect(0, 0, view.offsetX, view.screenHeight);
-        ctx.fillRect(view.screenWidth - view.offsetX, 0, view.offsetX, view.screenHeight);
-      }
-
-      const groundTop = view.offsetY + (view.height - GROUND_HEIGHT) * view.scale;
-      const groundGradient = ctx.createLinearGradient(0, groundTop, 0, view.screenHeight);
-      groundGradient.addColorStop(0, "#4CAF50");
-      groundGradient.addColorStop(1, "#2E7D32");
-      ctx.fillStyle = groundGradient;
-      ctx.fillRect(0, groundTop, view.screenWidth, view.screenHeight - groundTop);
+      drawSky(ctx, sky, view);
 
       // World space (world units): potato and particles.
       const s = dpr * view.scale;
@@ -228,6 +224,15 @@ export default function GameCanvas() {
       ctx.beginPath();
       ctx.ellipse(0, 0, 40, 30, 0, 0, Math.PI * 2);
       ctx.fill();
+      // Dark scenes: a light rim keeps the potato easy to see.
+      const outline = sky.current.potatoOutline;
+      if (outline > 0.01) {
+        ctx.globalAlpha = outline * 0.75;
+        ctx.strokeStyle = "#fff1d6";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
 
       ctx.fillStyle = "#4a2c15";
       for (const spot of POTATO_SPOTS) {
@@ -237,18 +242,23 @@ export default function GameCanvas() {
       }
       ctx.restore();
 
+      // Puff colors come from the scene (lighter on dark skies); opacity via
+      // globalAlpha so no color string is built per particle.
+      ctx.fillStyle = sky.dustColor;
       for (const p of particlesRef.current) {
-        ctx.fillStyle = `rgba(139,69,19,${p.life / 30})`;
+        ctx.globalAlpha = p.life / 30;
         ctx.beginPath();
         ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.fillStyle = sky.smokeColor;
       for (const p of smokeParticlesRef.current) {
-        ctx.fillStyle = `rgba(100,100,100,${p.alpha})`;
+        ctx.globalAlpha = p.alpha;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.globalAlpha = 1;
     };
 
     let rafId = 0;
@@ -339,10 +349,13 @@ export default function GameCanvas() {
     return () => {
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
+      motionQuery.removeEventListener("change", applyMotion);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerdown", onPointerDown);
     };
-  }, [goTo]);
+    // `sky` is created once (useState initializer) and never changes, so it
+    // doesn't restart this effect.
+  }, [goTo, sky]);
 
   // Fresh round: used by both Start and PLAY AGAIN, so a replay is identical to
   // a first game. Resets score, potato, gravity, particles, jump cooldown,
@@ -354,6 +367,7 @@ export default function GameCanvas() {
     particlesRef.current = [];
     smokeParticlesRef.current = [];
     lastJumpRef.current = 0;
+    resetSky(sky, START_SCENE); // back to Day, no fade
 
     for (const sound of [backgroundSound.current, gameOverSound.current]) {
       if (sound) {
@@ -367,7 +381,7 @@ export default function GameCanvas() {
     setFinalJumps(0);
     setCountdown(COUNTDOWN_FROM);
     goTo("countdown");
-  }, [goTo]);
+  }, [goTo, sky]);
 
   const handleSubmitted = useCallback(
     (result: SubmitScoreResult) => {
@@ -379,6 +393,9 @@ export default function GameCanvas() {
 
   const handleSkip = useCallback(() => goTo("leaderboard"), [goTo]);
 
+  // Score text style for the current sky (re-renders only when the score changes).
+  const hud = SCENES[sceneIndexForScore(score, START_SCENE)].hud;
+
   return (
     <div ref={containerRef} className="game-root">
       <canvas ref={canvasRef} className="game-canvas" />
@@ -387,13 +404,14 @@ export default function GameCanvas() {
       {(phase === "countdown" || phase === "playing") && (
         <div
           aria-live="off"
+          className="hud-score"
           style={{
             position: "absolute",
             top: `calc(${SAFE_TOP} + 12px)`,
             left: `calc(${SAFE_LEFT} + 16px)`,
             font: "bold clamp(16px, 1.2vw + 12px, 28px) Arial, sans-serif",
-            color: "#1b1b1b",
-            textShadow: "0 1px 2px rgba(255,255,255,0.7)",
+            color: hud.color,
+            textShadow: hud.shadow,
             pointerEvents: "none",
           }}
         >

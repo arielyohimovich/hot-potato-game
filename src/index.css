@@ -37,3 +37,13 @@ html, body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Score text follows the sky scene's colors (light at night / in storms). */
+.hud-score {
+  transition: color 1.5s ease, text-shadow 1.5s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-score {
+    transition: none;
+  }
+}
