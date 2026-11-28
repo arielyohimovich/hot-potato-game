@@ -1,81 +1,106 @@
+# 🔥 Hot Potato
 
-# React + TypeScript + Vite
+<img width="678" height="590" alt="Hot Potato gameplay" src="https://github.com/user-attachments/assets/c4fafcb0-3e14-4af1-a201-4c9ee520cdca" /><br>
 
-<img width="678" height="590" alt="hot-potato-game-photo" src="https://github.com/user-attachments/assets/c4fafcb0-3e14-4af1-a201-4c9ee520cdca" /><br>
+A browser game where you keep a hot potato in the air. There's nothing to click: move your mouse close to the falling potato to make it jump. Every jump scores a point and makes gravity a little stronger. The game is over when the potato hits the ground.
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+When the round ends, enter your name and email to save your score to the **global leaderboard**. It shows the top 12 players worldwide, each with their best score. Your row is highlighted, and if you're not in the top 12, you see your rank below the table. Only names are shown; emails stay private. Hit **PLAY AGAIN** to start a new round right away, without reloading the page.
 
-Currently, two official plugins are available:
+## Tech stack
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+| Part | Technology |
+|---|---|
+| Frontend | React 19, TypeScript, Vite, HTML Canvas |
+| API | Node.js, Express 5, TypeScript |
+| Database | PostgreSQL ([Neon](https://neon.tech) free tier, or a local install), accessed with [`pg`](https://node-postgres.com) and parameterized queries |
+| Tooling | ESLint, `tsx`, `concurrently` |
 
-## Credits & Attribution
-- Sound effects provided by freesound (https://freesound.org/).
+The browser only talks to the API; it never connects to the database directly.
 
-## React Compiler
+## Running locally
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+**You need:** Node.js 20.12 or newer, and a PostgreSQL database. A free Neon project works, or install PostgreSQL locally.
 
-## Expanding the ESLint configuration
+1. **Install dependencies** for the frontend and the server:
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+   ```bash
+   npm install
+   npm install --prefix server
+   ```
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+2. **Create `server/.env`** from the example file:
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+   ```bash
+   cp server/.env.example server/.env
+   ```
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+   Open `server/.env` and set `DATABASE_URL`:
+   - **Neon:** create a project at [neon.tech](https://neon.tech), click **Connect**, choose the **pooled connection**, and paste the string. Keep `?sslmode=require` at the end.
+   - **Local Postgres:** create a database (e.g. `hotpotato`) and use `postgresql://postgres:<your-password>@localhost:5432/hotpotato`.
+
+   `server/.env` is gitignored. Never commit it.
+
+3. **Create the database table** (safe to run again):
+
+   ```bash
+   npm run db:migrate
+   ```
+
+4. **Start the game and the API together:**
+
+   ```bash
+   npm run dev:all
+   ```
+
+   Open the URL Vite prints (usually http://localhost:5173). The API runs on port 3001, and Vite forwards `/api` requests to it.
+
+   `npm run dev` starts only the frontend. The game still works, but the leaderboard shows "Couldn't load leaderboard".
+
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev:all` | Frontend + API in watch mode |
+| `npm run dev` | Frontend only |
+| `npm run db:migrate` | Apply `server/db/schema.sql` to the database |
+| `npm run lint` | Lint the frontend and the server |
+| `npm run build` | Type-check and build the frontend into `dist/` |
+| `npm run build:server` | Compile the API into `server/dist/` |
+| `npm run build:all` | Both builds |
+
+## API
+
+| Endpoint | Description |
+|---|---|
+| `POST /api/scores` | Body `{ name, email, jumps }`. Saves a finished game and returns the player's best score and rank. Limited to 5 requests per minute per IP. |
+| `GET /api/leaderboard` | The top 12 players, one entry each (their best score). Names only. |
+| `GET /api/health` | Checks that the API can reach the database. |
+
+## Project layout
+
+```
+src/
+  game/          game logic and physics (no React)
+  components/    GameCanvas (render loop and round flow), ScoreForm, Leaderboard
+  api/           fetch helpers for the API
+  shared/        client-side form validation
+server/
+  db/schema.sql  scores table, constraints, index
+  src/           Express app, routes, SQL queries, validation
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## Deploying
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+Both parts can run on free tiers:
+- **API:** a [Render](https://render.com) free web service.
+  - Root directory: `server`
+  - Build command: `npm ci && npm run build`
+  - Start command: `npm start`
+  - Environment variables: `DATABASE_URL`, `CORS_ORIGIN` (your frontend's URL) and `TRUST_PROXY=1`
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
-- 
-# hot-potato-game
+  The free plan sleeps when idle, so the first request after a break can take up to a minute.
+- **Frontend:** Vercel, Netlify, or a Render static site, built with `npm run build`. Set `VITE_API_URL` to the API's URL.
+
+## Credits
+
+- Sound effects from [freesound](https://freesound.org/).
