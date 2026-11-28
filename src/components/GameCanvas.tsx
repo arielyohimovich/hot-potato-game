@@ -182,8 +182,8 @@ export default function GameCanvas() {
           if (gameOverSound.current)
             gameOverSound.current.play().catch(() => {});
           gameOverPlayed.current = true;
+          setShowForm(true);
         }
-        setShowForm(true);
       }
 
       // particles
@@ -215,9 +215,10 @@ export default function GameCanvas() {
         (p) => p.life > 0 && p.alpha > 0
       );
 
-      requestAnimationFrame(loop);
+      rafId = requestAnimationFrame(loop);
     };
 
+    let rafId = 0;
     loop();
 
     let lastJump = 0;
@@ -264,7 +265,10 @@ export default function GameCanvas() {
     };
 
     window.addEventListener("mousemove", onMouseMove);
-    return () => window.removeEventListener("mousemove", onMouseMove);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("mousemove", onMouseMove);
+    };
   }, [hasGameBegun, isStarted, countdown]);
 
   // Form submission
