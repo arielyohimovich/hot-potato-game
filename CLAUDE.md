@@ -4,35 +4,51 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-"Hot Potato": a browser game in React 19 + TypeScript + Vite. A potato falls under gravity, and the player keeps it in the air by moving the mouse near it (no click needed). Each jump adds a point and raises gravity. The game ends when the potato reaches the ground. After that, the player enters a name and email, and the result goes on a top-10 leaderboard that lives only in memory.
+"Hot Potato": a browser game in React 19 + TypeScript + Vite, with a global leaderboard backed by an Express + PostgreSQL API in `server/`. A potato falls under gravity, and the player keeps it in the air by moving the mouse near it (no click needed). Each jump adds a point and raises gravity. The game ends when the potato reaches the ground. The player then submits a name and email, and the score is saved to Postgres. The leaderboard shows the top 12 players, each with their best score.
 
 ## Commands
 
-- `npm run dev`: Vite dev server with HMR
-- `npm run build`: type-check (`tsc -b`) then production build to `dist/`
-- `npm run lint`: ESLint (flat config in `eslint.config.js`; typescript-eslint, react-hooks, react-refresh)
-- `npm run preview`: serve the production build
+Root (frontend + orchestration):
+- `npm run dev`: Vite dev server only (the leaderboard shows its error state without the API)
+- `npm run dev:all`: Vite + API together via `concurrently`. If the API exits (e.g. no `server/.env`), Vite keeps running
+- `npm run build`: frontend type-check (`tsc -b`) + production build to `dist/`
+- `npm run build:server` / `npm run build:all`: compile the API to `server/dist/` / build both
+- `npm run lint`: ESLint for both `src/` (browser + React rules) and `server/` (Node rules)
+- `npm run db:migrate`: apply `server/db/schema.sql` to `DATABASE_URL` (idempotent)
 
-There is no test framework. `tsconfig.app.json` is strict, with `noUnusedLocals`, `noUnusedParameters`, `verbatimModuleSyntax` (use `import type` for type-only imports) and `erasableSyntaxOnly` (no enums, namespaces or parameter properties).
+`server/` has its own `package.json` and `node_modules`. Run `npm install --prefix server` after cloning. Its scripts: `dev` (`tsx watch`), `build`, `start` (`node dist/index.js`), `db:migrate`, `typecheck`.
+
+There is no test framework. The frontend `tsconfig.app.json` is strict, with `noUnusedLocals`, `noUnusedParameters`, `verbatimModuleSyntax` (use `import type` for type-only imports) and `erasableSyntaxOnly` (no enums, namespaces or parameter properties). The server uses `module: NodeNext`, so relative imports in `server/src` must end in `.js`.
+
+## Configuration
+
+- `server/.env` (gitignored; template in `server/.env.example`) holds `DATABASE_URL` (Neon pooled connection string with `?sslmode=require`, or a local Postgres URL), `PORT` (default 3001), `CORS_ORIGIN` and `TRUST_PROXY`. It is loaded with Node's built-in `process.loadEnvFile()` in `server/src/env.ts`, not dotenv. The server exits at startup if `DATABASE_URL` is missing.
+- In dev, `vite.config.ts` proxies `/api` to `localhost:3001`, so the browser makes same-origin requests and CORS is not used. In production, the frontend reads `VITE_API_URL` (typed in `src/vite-env.d.ts`) and the API must list the frontend origin in `CORS_ORIGIN`.
+- The browser never talks to the database. Only `server/` holds the connection string.
 
 ## Architecture
 
-The code has two layers:
+### Frontend
+- **`src/game/`**: pure, framework-free game logic (`createGame`, `updateGame`, `handleJump`, physics). These functions mutate the `GameState` object they receive instead of returning a new one.
+- **`src/components/GameCanvas.tsx`**: owns the round lifecycle as a single `phase`: `menu → countdown → playing → submit → leaderboard`, and PLAY AGAIN goes back to `countdown`.
+  - `phase` is React state for rendering. `phaseRef` mirrors it for the animation loop and mouse handler, which are set up once in a single effect and never restart. Always change the phase through `goTo()`, which updates both. Don't add state to that effect's dependencies: re-running it restarts the loop, and a restart without cancelling is the old stacked-loop bug.
+  - Mutable per-frame data (game state, particles, audio, jump cooldown) lives in refs.
+  - `startRound()` is the only way a round begins (used by both Start and PLAY AGAIN). It resets the game state, particles, cooldown, sounds and the previous submission. Add any new per-round state there.
+  - The countdown uses one `setTimeout` per tick, keyed on `[phase, countdown]`, so the effect cleanup cancels pending ticks.
+- **`ScoreForm.tsx` / `Leaderboard.tsx`**: the overlay cards. They share inline styles from `ui.ts` (the cream/orange look). The form validates on the client, blocks double submits with a ref, and offers "Skip to leaderboard" if saving fails. The leaderboard has loading, error + retry, and empty states. It highlights the row whose `id` matches the player's best game id, and if that row isn't in the top 12, shows the player's rank below the table.
+- **`src/api/leaderboard.ts`**: `fetch` wrappers. Every failure (network, timeout, non-2xx) becomes an `ApiError`, so UI code only needs one `catch`.
+- `App.tsx` renders `GameCanvas` directly. `src/pages/GamePage.tsx` is not used.
 
-- **`src/game/`**: pure, framework-free game logic. `types.ts` defines `GameState`, `Potato` and the particle types. `physics.ts` handles gravity, wall bounce, rotation and the randomized jump impulse. `Game.ts` holds the state transitions (`createGame`, `updateGame`, `handleJump`). These functions mutate the `GameState` object they receive instead of returning a new one.
-- **`src/components/GameCanvas.tsx`**: everything else, in one component. It covers:
-  - the `requestAnimationFrame` render loop that draws the sky, potato, ground, score, countdown and particles on a full-window `<canvas>`
-  - mouse-proximity jump detection (80px radius, 200ms cooldown)
-  - the audio
-  - the start screen, countdown, game-over form and leaderboard, as absolutely positioned overlays with inline styles
+### Server (`server/`)
+- `src/index.ts`: Express 5 app, the JSON body limit, CORS, a JSON 404 for `/api/*`, and an error handler. Express 5 forwards rejected async handlers to the error handler, so routes don't need try/catch.
+- `src/routes/scores.ts`: `POST /api/scores` (rate-limited to 5/min per IP) and `GET /api/leaderboard` (top 12). `GET /api/health` lives in `index.ts`.
+- `src/queries.ts`: all SQL, as commented constants, always run with `$n` parameters. `RANKED_BEST_SCORES` is a shared CTE (`DISTINCT ON (email)` for each player's best game, then `ROW_NUMBER()` to rank them). Both the leaderboard and the player's rank lookup use it, so their ranking rules can't drift apart. BIGINT ids come back from `pg` as strings; ranks are cast `::int`.
+- `db/schema.sql`: the `scores` table. It keeps one row per submitted game (full history); the leaderboard is computed from it. A player is identified by email, stored lowercased; the server normalizes it, and a CHECK constraint enforces it. The index `(email, jumps DESC, created_at, id)` matches the DISTINCT ON ordering. Ranking order: jumps desc, then earliest `created_at`, then `id`.
 
-`App.tsx` renders `GameCanvas` directly. `src/pages/GamePage.tsx` is not used.
-
-State handling in `GameCanvas`:
-- Mutable per-frame data (game state, particles, audio elements) is kept in `useRef`, so changing it does not trigger re-renders.
-- The game flow uses React state: `hasGameBegun` (countdown running), then `isStarted` (physics running), then `showForm` (game over), then the leaderboard.
-- Particle physics (dirt and smoke) runs inside the render loop in the component, not in `src/game/`.
-- The render-loop `useEffect` depends on `[hasGameBegun, isStarted, countdown]`, so it is torn down and restarted whenever one of these changes. Its cleanup must cancel the current `requestAnimationFrame` id. Otherwise loops stack up and `updateGame` runs several times per frame.
+### Invariants
+- Emails are stored but never returned by any endpoint. Don't add `email` to a SELECT list that reaches a response.
+- Validation rules are duplicated in `src/shared/validation.ts` (client, for instant feedback) and `server/src/validation.ts` (the source of truth), and backed by CHECK constraints in `schema.sql`. Change all three together. Name lengths are counted in Unicode code points (`Array.from`), to match Postgres `char_length`.
+- Score validation is only a bounds check (an integer from 0 to 10000) plus the rate limit. Recording games on the server, to prove a score is real, is a planned separate feature.
 
 Static assets are served from `public/` by absolute path (`/sounds/*.wav`, `/images/hotPotato.jpg`). Audio is unlocked on the first `mousedown` or `touchstart`, to satisfy browser autoplay rules.
 

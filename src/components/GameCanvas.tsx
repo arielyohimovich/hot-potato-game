@@ -1,22 +1,42 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createGame, updateGame, handleJump } from "../game/Game";
-import type { Particle, SmokeParticle } from "../game/types";
+import type { GameState, Particle, SmokeParticle } from "../game/types";
+import type { SubmitScoreResult } from "../api/leaderboard";
+import ScoreForm from "./ScoreForm";
+import Leaderboard from "./Leaderboard";
 
-interface Player {
-  name: string;
-  email: string;
-  score: number;
-}
+// menu → countdown → playing → submit → leaderboard → (PLAY AGAIN) countdown …
+type Phase = "menu" | "countdown" | "playing" | "submit" | "leaderboard";
+
+const COUNTDOWN_FROM = 3;
+const JUMP_RADIUS = 80;
+const JUMP_COOLDOWN_MS = 200;
+
+const POTATO_SPOTS = [
+  { x: -15, y: -8, r: 4 },
+  { x: 10, y: 5, r: 3 },
+  { x: -5, y: 12, r: 3.5 },
+  { x: 20, y: -5, r: 2.5 },
+];
 
 export default function GameCanvas() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const gameRef = useRef(createGame());
+  const gameRef = useRef<GameState>(createGame());
 
-  const [showForm, setShowForm] = useState(false);
-  const [players, setPlayers] = useState<Player[]>([]);
-  const [countdown, setCountdown] = useState(3);
-  const [isStarted, setIsStarted] = useState(false);
-  const [hasGameBegun, setHasGameBegun] = useState(false);
+  // `phase` drives what React renders; `phaseRef` is the same value for the
+  // animation loop and mouse handler, which are set up once and must not
+  // restart (restarting is what caused the old stacked-loop bug).
+  // Always change the phase through goTo() so the two never disagree.
+  const [phase, setPhase] = useState<Phase>("menu");
+  const phaseRef = useRef<Phase>("menu");
+  const goTo = useCallback((next: Phase) => {
+    phaseRef.current = next;
+    setPhase(next);
+  }, []);
+
+  const [countdown, setCountdown] = useState(COUNTDOWN_FROM);
+  const [finalJumps, setFinalJumps] = useState(0);
+  const [submission, setSubmission] = useState<SubmitScoreResult | null>(null);
 
   const [canvasSize, setCanvasSize] = useState({
     width: window.innerWidth,
@@ -25,20 +45,13 @@ export default function GameCanvas() {
 
   const particlesRef = useRef<Particle[]>([]);
   const smokeParticlesRef = useRef<SmokeParticle[]>([]);
+  const lastJumpRef = useRef(0);
 
   const jumpSound = useRef<HTMLAudioElement | null>(null);
   const backgroundSound = useRef<HTMLAudioElement | null>(null);
   const gameOverSound = useRef<HTMLAudioElement | null>(null);
-  const gameOverPlayed = useRef(false);
 
-  const spotsRef = useRef([
-    { x: -15, y: -8, r: 4 },
-    { x: 10, y: 5, r: 3 },
-    { x: -5, y: 12, r: 3.5 },
-    { x: 20, y: -5, r: 2.5 },
-  ]);
-
-  // Load sounds & preload
+  // Load sounds & unlock audio on first user interaction (browser autoplay rules)
   useEffect(() => {
     jumpSound.current = new Audio("/sounds/jump.wav");
     jumpSound.current.preload = "auto";
@@ -69,6 +82,7 @@ export default function GameCanvas() {
     return () => {
       window.removeEventListener("mousedown", unlockAudio);
       window.removeEventListener("touchstart", unlockAudio);
+      backgroundSound.current?.pause();
     };
   }, []);
 
@@ -80,39 +94,44 @@ export default function GameCanvas() {
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  // Countdown logic
+  // Countdown: one timeout per tick. Leaving the countdown phase (or
+  // unmounting) clears the pending timeout, so no stray timers survive a reset.
   useEffect(() => {
-    if (!hasGameBegun || isStarted) return;
-
-    setCountdown(3); // אתחול ספירה
-
-    const interval = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev > 1) return prev - 1;
-
-        clearInterval(interval);
-
-        // אחרי הספירה מתחילים את המשחק
-        setIsStarted(true);
-        if (backgroundSound.current) {
-          backgroundSound.current.play().catch(() => {});
-        }
-
-        return 0;
-      });
+    if (phase !== "countdown") return;
+    const timeout = setTimeout(() => {
+      if (countdown > 1) {
+        setCountdown(countdown - 1);
+        return;
+      }
+      goTo("playing");
+      backgroundSound.current?.play().catch(() => {});
     }, 1000);
+    return () => clearTimeout(timeout);
+  }, [phase, countdown, goTo]);
 
-    return () => clearInterval(interval);
-  }, [hasGameBegun]);
-
-  // Canvas rendering & game loop
+  // Animation loop + jump input. Runs once for the component's lifetime and
+  // reads the current phase from phaseRef.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
+    let rafId = 0;
+
     const loop = () => {
+      const game = gameRef.current;
+
+      if (phaseRef.current === "playing") {
+        updateGame(game, canvas.width, canvas.height);
+        if (game.isGameOver) {
+          backgroundSound.current?.pause();
+          gameOverSound.current?.play().catch(() => {});
+          setFinalJumps(game.score);
+          goTo("submit");
+        }
+      }
+
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       // sky
@@ -122,12 +141,8 @@ export default function GameCanvas() {
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      if (isStarted) {
-        updateGame(gameRef.current, canvas.width, canvas.height);
-      }
-
-      const potato = gameRef.current.potato;
-
+      // potato
+      const potato = game.potato;
       ctx.save();
       ctx.translate(potato.x, potato.y);
       ctx.rotate(potato.rotation);
@@ -136,28 +151,21 @@ export default function GameCanvas() {
       gradient.addColorStop(0, "#d2a679");
       gradient.addColorStop(0.5, "#a97442");
       gradient.addColorStop(1, "#5c3b1e");
-
       ctx.fillStyle = gradient;
       ctx.beginPath();
       ctx.ellipse(0, 0, 40, 30, 0, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = "#4a2c15";
-      spotsRef.current.forEach((spot) => {
+      POTATO_SPOTS.forEach((spot) => {
         ctx.beginPath();
         ctx.arc(spot.x, spot.y, spot.r, 0, Math.PI * 2);
         ctx.fill();
       });
-
       ctx.restore();
 
       // ground
-      const groundGradient = ctx.createLinearGradient(
-        0,
-        canvas.height - 40,
-        0,
-        canvas.height
-      );
+      const groundGradient = ctx.createLinearGradient(0, canvas.height - 40, 0, canvas.height);
       groundGradient.addColorStop(0, "#4CAF50");
       groundGradient.addColorStop(1, "#2E7D32");
       ctx.fillStyle = groundGradient;
@@ -166,25 +174,7 @@ export default function GameCanvas() {
       // score
       ctx.fillStyle = "black";
       ctx.font = "18px Arial";
-      ctx.fillText(`Score: ${gameRef.current.score}`, 20, 30);
-
-      // countdown
-      if (hasGameBegun && !isStarted) {
-        ctx.fillStyle = "blue";
-        ctx.font = "60px Arial";
-        ctx.fillText(`${countdown}`, canvas.width / 2 - 15, canvas.height / 2);
-      }
-
-      // game over
-      if (gameRef.current.isGameOver) {
-        if (!gameOverPlayed.current) {
-          if (backgroundSound.current) backgroundSound.current.pause();
-          if (gameOverSound.current)
-            gameOverSound.current.play().catch(() => {});
-          gameOverPlayed.current = true;
-          setShowForm(true);
-        }
-      }
+      ctx.fillText(`Score: ${game.score}`, 20, 30);
 
       // particles
       particlesRef.current.forEach((p) => {
@@ -218,49 +208,47 @@ export default function GameCanvas() {
       rafId = requestAnimationFrame(loop);
     };
 
-    let rafId = 0;
     loop();
 
-    let lastJump = 0;
-
     const onMouseMove = (e: MouseEvent) => {
-      if (!isStarted || gameRef.current.isGameOver) return;
-      const potato = gameRef.current.potato;
+      if (phaseRef.current !== "playing") return;
+      const game = gameRef.current;
+      if (game.isGameOver) return;
+
+      const potato = game.potato;
       const dx = e.clientX - potato.x;
       const dy = e.clientY - potato.y;
-      const distance = Math.sqrt(dx * dx + dy * dy);
-      const radius = 80;
       const now = Date.now();
-      if (now - lastJump < 200) return;
-      if (distance < radius) {
-        handleJump(gameRef.current);
-        if (jumpSound.current) {
-          jumpSound.current.currentTime = 0;
-          jumpSound.current.play().catch(() => {});
-        }
-        lastJump = now;
+      if (now - lastJumpRef.current < JUMP_COOLDOWN_MS) return;
+      if (Math.hypot(dx, dy) >= JUMP_RADIUS) return;
 
-        for (let i = 0; i < 8; i++) {
-          particlesRef.current.push({
-            x: potato.x,
-            y: potato.y,
-            vx: (Math.random() - 0.5) * 6,
-            vy: Math.random() * -4,
-            life: 30,
-          });
-        }
+      handleJump(game);
+      if (jumpSound.current) {
+        jumpSound.current.currentTime = 0;
+        jumpSound.current.play().catch(() => {});
+      }
+      lastJumpRef.current = now;
 
-        for (let i = 0; i < 6; i++) {
-          smokeParticlesRef.current.push({
-            x: potato.x,
-            y: potato.y,
-            vx: (Math.random() - 0.5) * 1.5,
-            vy: Math.random() * -1 - 0.5,
-            alpha: 0.6 + Math.random() * 0.4,
-            size: 8 + Math.random() * 4,
-            life: 40 + Math.random() * 20,
-          });
-        }
+      for (let i = 0; i < 8; i++) {
+        particlesRef.current.push({
+          x: potato.x,
+          y: potato.y,
+          vx: (Math.random() - 0.5) * 6,
+          vy: Math.random() * -4,
+          life: 30,
+        });
+      }
+
+      for (let i = 0; i < 6; i++) {
+        smokeParticlesRef.current.push({
+          x: potato.x,
+          y: potato.y,
+          vx: (Math.random() - 0.5) * 1.5,
+          vy: Math.random() * -1 - 0.5,
+          alpha: 0.6 + Math.random() * 0.4,
+          size: 8 + Math.random() * 4,
+          life: 40 + Math.random() * 20,
+        });
       }
     };
 
@@ -269,38 +257,41 @@ export default function GameCanvas() {
       cancelAnimationFrame(rafId);
       window.removeEventListener("mousemove", onMouseMove);
     };
-  }, [hasGameBegun, isStarted, countdown]);
+  }, [goTo]);
 
-  // Form submission
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const name = (form.elements.namedItem("name") as HTMLInputElement).value;
-    const email = (form.elements.namedItem("email") as HTMLInputElement).value;
-    setPlayers((prev) =>
-      [...prev, { name, email, score: gameRef.current.score }]
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 10)
-    );
-    setShowForm(false);
-  };
-
-  // Start button
-  const startGame = () => {
-    setHasGameBegun(true);
-    setCountdown(3);
-  };
-
-  // Play Again button
-  const playAgain = () => {
+  // Fresh round: used by both Start and PLAY AGAIN, so a replay is identical to
+  // a first game. Resets score, potato, gravity, particles, jump cooldown,
+  // sounds and the previous submission. The pending countdown timeout (if any)
+  // is cleared by the countdown effect's cleanup; the animation loop keeps
+  // running and simply picks up the new game state.
+  const startRound = useCallback(() => {
     gameRef.current = createGame();
-    setCountdown(3);
-    setIsStarted(false);
-    setHasGameBegun(true); // מפעיל את ספירה לאחור
-    gameOverPlayed.current = false;
-    setShowForm(false);
-    if (backgroundSound.current) backgroundSound.current.currentTime = 0;
-  };
+    particlesRef.current = [];
+    smokeParticlesRef.current = [];
+    lastJumpRef.current = 0;
+
+    for (const sound of [backgroundSound.current, gameOverSound.current]) {
+      if (sound) {
+        sound.pause();
+        sound.currentTime = 0;
+      }
+    }
+
+    setSubmission(null);
+    setFinalJumps(0);
+    setCountdown(COUNTDOWN_FROM);
+    goTo("countdown");
+  }, [goTo]);
+
+  const handleSubmitted = useCallback(
+    (result: SubmitScoreResult) => {
+      setSubmission(result);
+      goTo("leaderboard");
+    },
+    [goTo]
+  );
+
+  const handleSkip = useCallback(() => goTo("leaderboard"), [goTo]);
 
   return (
     <div>
@@ -311,8 +302,7 @@ export default function GameCanvas() {
         style={{ display: "block" }}
       />
 
-      {/* Start screen */}
-      {!hasGameBegun && !isStarted && (
+      {phase === "menu" && (
         <div
           style={{
             position: "absolute",
@@ -340,7 +330,7 @@ export default function GameCanvas() {
             Hot Potato
           </h1>
           <button
-            onClick={startGame}
+            onClick={startRound}
             style={{
               fontSize: "24px",
               padding: "15px 30px",
@@ -357,139 +347,29 @@ export default function GameCanvas() {
         </div>
       )}
 
-      {/* Game over form */}
-      {showForm && (
+      {phase === "countdown" && (
         <div
+          aria-live="polite"
           style={{
             position: "absolute",
-            top: 50,
+            top: "50%",
             left: "50%",
-            transform: "translateX(-50%)",
-            backgroundColor: "rgba(255, 224, 178,0.9)",
-            padding: "30px",
-            borderRadius: "20px",
-            boxShadow: "0 0 20px rgba(0,0,0,0.5)",
-            textAlign: "center",
+            transform: "translate(-50%, -50%)",
+            color: "blue",
+            font: "60px Arial",
+            pointerEvents: "none",
           }}
         >
-          <form
-            onSubmit={handleSubmit}
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: "15px",
-            }}
-          >
-            <input
-              name="name"
-              placeholder="Full Name"
-              required
-              style={{
-                padding: "10px",
-                borderRadius: "10px",
-                border: "2px solid #FF7043",
-                fontSize: "18px",
-                textAlign: "center",
-              }}
-            />
-            <input
-              name="email"
-              placeholder="Email"
-              type="email"
-              required
-              style={{
-                padding: "10px",
-                borderRadius: "10px",
-                border: "2px solid #FF7043",
-                fontSize: "18px",
-                textAlign: "center",
-              }}
-            />
-            <button
-              type="submit"
-              style={{
-                padding: "10px",
-                fontSize: "20px",
-                borderRadius: "10px",
-                border: "none",
-                backgroundColor: "#FF7043",
-                color: "white",
-                cursor: "pointer",
-                boxShadow: "2px 2px 5px rgba(0,0,0,0.3)",
-              }}
-            >
-              Submit
-            </button>
-          </form>
+          {countdown}
         </div>
       )}
 
-      {/* Leaderboard */}
-      {players.length > 0 && !hasGameBegun && (
-        <div
-          style={{
-            position: "absolute",
-            top: 400,
-            left: "50%",
-            transform: "translateX(-50%)",
-            backgroundColor: "rgba(255, 224, 178,0.9)",
-            padding: "20px",
-            borderRadius: "20px",
-            boxShadow: "0 0 15px rgba(0,0,0,0.5)",
-            textAlign: "center",
-            minWidth: "400px",
-          }}
-        >
-          <h2 style={{ marginBottom: "15px" }}>Leaderboard - Top 10</h2>
-          <table
-            style={{
-              width: "100%",
-              borderCollapse: "collapse",
-              textAlign: "center",
-            }}
-          >
-            <thead>
-              <tr>
-                <th style={{ borderBottom: "2px solid #FF7043", padding: "10px" }}>
-                  Name
-                </th>
-                <th style={{ borderBottom: "2px solid #FF7043", padding: "10px" }}>
-                  Email
-                </th>
-                <th style={{ borderBottom: "2px solid #FF7043", padding: "10px" }}>
-                  Score
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {players.map((p, index) => (
-                <tr key={index}>
-                  <td style={{ padding: "8px" }}>{p.name}</td>
-                  <td style={{ padding: "8px" }}>{p.email}</td>
-                  <td style={{ padding: "8px" }}>{p.score}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {phase === "submit" && (
+        <ScoreForm jumps={finalJumps} onSubmitted={handleSubmitted} onSkip={handleSkip} />
+      )}
 
-          {/* Play Again button */}
-          <button
-            onClick={playAgain}
-            style={{
-              marginTop: "20px",
-              padding: "10px 25px",
-              fontSize: "20px",
-              borderRadius: "10px",
-              border: "none",
-              backgroundColor: "#FF5722",
-              color: "white",
-              cursor: "pointer",
-              boxShadow: "2px 2px 5px rgba(0,0,0,0.3)",
-            }}
-          >
-            Play Again
-          </button>
-        </div>
+      {phase === "leaderboard" && (
+        <Leaderboard player={submission} jumps={finalJumps} onPlayAgain={startRound} />
       )}
     </div>
   );
