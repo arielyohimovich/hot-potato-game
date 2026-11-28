@@ -1,10 +1,39 @@
 html, body {
   margin: 0;
   padding: 0;
+  height: 100%;
   background: black;
+  overflow: hidden;
+  /* No pull-to-refresh or rubber-band bounce on mobile. */
+  overscroll-behavior: none;
+}
+
+/* Fills the visible screen, including behind notches (index.html sets
+   viewport-fit=cover). position: fixed + inset: 0 tracks the mobile
+   browser's visible area as its toolbars show and hide. */
+.game-root {
+  position: fixed;
+  inset: 0;
   overflow: hidden;
 }
 
-canvas {
+.game-canvas {
   display: block;
+  width: 100%;
+  height: 100%;
+  /* During play, touches are game input only: no scrolling, pinch/double-tap
+     zoom, text selection, iOS long-press menu or tap highlight. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Leaderboard: long names shorten with "…" instead of widening the table. */
+.leaderboard-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

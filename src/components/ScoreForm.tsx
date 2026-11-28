@@ -6,7 +6,15 @@ import {
   validateScoreForm,
   type ScoreFormErrors,
 } from "../shared/validation";
-import { buttonStyle, cardStyle, ERROR_RED, fieldErrorStyle, inputStyle, linkButtonStyle } from "./ui";
+import {
+  buttonStyle,
+  cardStyle,
+  cardTitleStyle,
+  ERROR_RED,
+  fieldErrorStyle,
+  inputStyle,
+  linkButtonStyle,
+} from "./ui";
 
 interface ScoreFormProps {
   jumps: number;
@@ -54,8 +62,8 @@ export default function ScoreForm({ jumps, onSubmitted, onSkip }: ScoreFormProps
 
   return (
     <div style={cardStyle}>
-      <h2 style={{ margin: "0 0 6px" }}>Game over!</h2>
-      <p style={{ margin: "0 0 20px", fontSize: "18px" }}>
+      <h2 style={cardTitleStyle}>Game over!</h2>
+      <p style={{ margin: "0 0 20px" }}>
         You jumped <strong>{jumps}</strong> {jumps === 1 ? "time" : "times"}. Save your score to
         the global leaderboard.
       </p>

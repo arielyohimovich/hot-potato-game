@@ -10,15 +10,17 @@ export function createGame(): GameState {
   };
 }
 
-export function updateGame(state: GameState, canvasWidth: number, canvasHeight: number) {
+// Advances the game by ONE fixed physics step (see STEP_MS in world.ts).
+// Sizes are in world units, not screen pixels.
+export function updateGame(state: GameState, worldWidth: number, worldHeight: number) {
   if (state.isGameOver) return;
 
-  applyGravity(state.potato, state.gravity, canvasWidth);
+  applyGravity(state.potato, state.gravity, worldWidth);
 
   // Game Over – פגיעה ברצפה
-  if (state.potato.y >= canvasHeight - 20) {
+  if (state.potato.y >= worldHeight - 20) {
     state.isGameOver = true;
-    state.potato.y = canvasHeight - 20;
+    state.potato.y = worldHeight - 20;
   }
 }
 
