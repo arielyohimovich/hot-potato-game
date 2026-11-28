@@ -11,6 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Root (frontend + orchestration):
 - `npm run dev`: Vite dev server only (the leaderboard shows its error state without the API)
 - `npm run dev:all`: Vite + API together via `concurrently`. If the API exits (e.g. no `server/.env`), Vite keeps running
+- `npm run dev:mobile`: same, but Vite runs with `--host` so a phone on the same network can open it. `/api` is still proxied to the API on this machine
 - `npm run build`: frontend type-check (`tsc -b`) + production build to `dist/`
 - `npm run build:server` / `npm run build:all`: compile the API to `server/dist/` / build both
 - `npm run lint`: ESLint for both `src/` (browser + React rules) and `server/` (Node rules)
@@ -30,11 +31,29 @@ There is no test framework. The frontend `tsconfig.app.json` is strict, with `no
 
 ### Frontend
 - **`src/game/`**: pure, framework-free game logic (`createGame`, `updateGame`, `handleJump`, physics). These functions mutate the `GameState` object they receive instead of returning a new one.
+- **World units (`src/game/world.ts`)**: all game positions and physics use world units, never screen pixels, so difficulty is the same on every screen.
+  - The world is always `WORLD_HEIGHT` (720) units tall. Its width follows the screen's aspect ratio, limited to 405–1280 units.
+  - `computeViewport()` maps the world to the screen. Narrow screens get extra sky above (the world is anchored to the bottom); ultrawide screens get shaded side walls.
+  - Pointer coordinates must go through `screenToWorld()` before they're compared with the potato's position.
+- **Fixed physics rate**: `updateGame` advances exactly one step of `STEP_MS` (1/60 s). The loop in `GameCanvas` steps a fixed number of times per elapsed time, so 120Hz displays don't run the game faster. Anything that moves (potato, particles) belongs in `step()`, not `render()`.
 - **`src/components/GameCanvas.tsx`**: owns the round lifecycle as a single `phase`: `menu → countdown → playing → submit → leaderboard`, and PLAY AGAIN goes back to `countdown`.
   - `phase` is React state for rendering. `phaseRef` mirrors it for the animation loop and mouse handler, which are set up once in a single effect and never restart. Always change the phase through `goTo()`, which updates both. Don't add state to that effect's dependencies: re-running it restarts the loop, and a restart without cancelling is the old stacked-loop bug.
-  - Mutable per-frame data (game state, particles, audio, jump cooldown) lives in refs.
+  - Mutable per-frame data (game state, particles, audio, jump cooldown, viewport) lives in refs. The HUD score is React state, updated only when a jump happens.
+  - Canvas sizing: a `ResizeObserver` on `.game-root` sets the backing size to CSS size × `devicePixelRatio`, capped at 2. Sizing is not React state, so resizing doesn't re-render.
+  - Input uses pointer events on the `<canvas>` only, so taps on buttons and cards never reach it.
+    - Mouse jumps by hovering within `JUMP_RADIUS`; clicks do nothing. This is the original desktop behavior; keep it.
+    - Touch and pen jump by tapping within `TOUCH_JUMP_RADIUS` (1.5× the mouse radius).
+    - Touch deliberately requires a tap near the potato, not anywhere, so phone and desktop players compete fairly on the shared leaderboard.
+  - Audio unlocks on mouse `pointerdown`, touch `pointerup` or `keydown`. iOS doesn't count a touch `pointerdown` as a user gesture.
   - `startRound()` is the only way a round begins (used by both Start and PLAY AGAIN). It resets the game state, particles, cooldown, sounds and the previous submission. Add any new per-round state there.
   - The countdown uses one `setTimeout` per tick, keyed on `[phase, countdown]`, so the effect cleanup cancels pending ticks.
+- **Responsive rules**:
+  - `index.html` sets `viewport-fit=cover`; UI stays inside `env(safe-area-inset-*)` using the `SAFE_*` constants in `ui.ts`. Zoom is not disabled in the meta tag (accessibility); the canvas blocks it with `touch-action: none` (`index.css`).
+  - Sizes use `clamp()`.
+  - Inputs stay at 16px or larger, so iOS doesn't zoom in on focus.
+  - Anything tappable is at least `TOUCH_TARGET` (44px) tall.
+  - Cards scroll inside themselves on short screens. The leaderboard keeps PLAY AGAIN in a footer pinned to the card's bottom (`stickyCardFooterStyle`).
+  - Leaderboard names use `table-layout: fixed`, an ellipsis, and `dir="auto"` so right-to-left names are shortened at their end.
 - **`ScoreForm.tsx` / `Leaderboard.tsx`**: the overlay cards. They share inline styles from `ui.ts` (the cream/orange look). The form validates on the client, blocks double submits with a ref, and offers "Skip to leaderboard" if saving fails. The leaderboard has loading, error + retry, and empty states. It highlights the row whose `id` matches the player's best game id, and if that row isn't in the top 12, shows the player's rank below the table.
 - **`src/api/leaderboard.ts`**: `fetch` wrappers. Every failure (network, timeout, non-2xx) becomes an `ApiError`, so UI code only needs one `catch`.
 - `App.tsx` renders `GameCanvas` directly. `src/pages/GamePage.tsx` is not used.
