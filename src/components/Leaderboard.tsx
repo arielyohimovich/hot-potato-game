@@ -25,6 +25,21 @@ const headerCell: CSSProperties = {
 };
 const cell: CSSProperties = { padding: "8px" };
 
+const MEDALS: Record<number, string> = { 1: "🥇", 2: "🥈", 3: "🥉" };
+
+// Ranks 1-3 show a medal; the rank number stays available to screen readers.
+function RankCell({ rank }: { rank: number }) {
+  const medal = MEDALS[rank];
+  if (!medal) return <td style={cell}>{rank}</td>;
+  return (
+    <td style={{ ...cell, fontSize: "22px", lineHeight: 1 }}>
+      <span role="img" aria-label={`Rank ${rank}`}>
+        {medal}
+      </span>
+    </td>
+  );
+}
+
 export default function Leaderboard({ player, jumps, onPlayAgain }: LeaderboardProps) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   // Bumping this re-runs the fetch effect (used by Retry).
@@ -97,7 +112,7 @@ export default function Leaderboard({ player, jumps, onPlayAgain }: LeaderboardP
                 : {};
               return (
                 <tr key={entry.id} style={rowStyle} aria-current={isPlayer ? "true" : undefined}>
-                  <td style={cell}>{entry.rank}</td>
+                  <RankCell rank={entry.rank} />
                   <td style={{ ...cell, wordBreak: "break-word" }}>
                     {entry.name}
                     {isPlayer && " (you)"}

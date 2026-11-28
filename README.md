@@ -4,7 +4,7 @@
 
 A browser game where you keep a hot potato in the air. There's nothing to click: move your mouse close to the falling potato to make it jump. Every jump scores a point and makes gravity a little stronger. The game is over when the potato hits the ground.
 
-When the round ends, enter your name and email to save your score to the **global leaderboard**. It shows the top 12 players worldwide, each with their best score. Your row is highlighted, and if you're not in the top 12, you see your rank below the table. Only names are shown; emails stay private. Hit **PLAY AGAIN** to start a new round right away, without reloading the page.
+When the round ends, enter your name and email to save your score to the **global leaderboard**. It shows the top 12 players worldwide, each with their best score, with 🥇🥈🥉 medals for the top 3. Your row is highlighted, and if you're not in the top 12, you see your rank below the table. Only names are shown; emails stay private. Hit **PLAY AGAIN** to start a new round right away, without reloading the page.
 
 ## Tech stack
 
