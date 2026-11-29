@@ -1,0 +1,54 @@
+# Render Blueprint: the API and the game, both on the free plan.
+# Render dashboard → New → Blueprint → pick this repo.
+#
+# No secrets in this file. Values marked `sync: false` are typed into the
+# Render dashboard when the Blueprint is created, and later Blueprint syncs
+# never overwrite them.
+
+services:
+  # Express + Postgres API (server/).
+  - type: web
+    name: hot-potato-game-api
+    runtime: node
+    plan: free
+    rootDir: server
+    # --include=dev: NODE_ENV=production would otherwise make `npm ci` skip
+    # TypeScript, which `npm run build` needs.
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node dist/index.js
+    # Also checks the database connection (runs SELECT 1).
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      # Render sits behind a proxy; the rate limiter needs the real client IP.
+      - key: TRUST_PROXY
+        value: "1"
+      # Neon pooled connection string (with ?sslmode=require). Secret: dashboard only.
+      - key: DATABASE_URL
+        sync: false
+      # The game's URL, e.g. https://hot-potato-game.onrender.com (no trailing slash).
+      - key: CORS_ORIGIN
+        sync: false
+      # Render sets PORT itself; the server listens on process.env.PORT.
+
+  # The game (Vite build of the React app), served as static files.
+  - type: web
+    name: hot-potato-game
+    runtime: static
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      # Single-page app: any path serves index.html.
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      # The API's URL, e.g. https://hot-potato-game-api.onrender.com.
+      # Read at BUILD time: after changing it, redeploy the static site.
+      - key: VITE_API_URL
+        sync: false
+      - key: NODE_VERSION
+        value: "22"
