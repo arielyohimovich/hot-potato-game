@@ -26,6 +26,12 @@ There is no test framework. The frontend `tsconfig.app.json` is strict, with `no
 - `server/.env` (gitignored; template in `server/.env.example`) holds `DATABASE_URL` (Neon pooled connection string with `?sslmode=require`, or a local Postgres URL), `PORT` (default 3001), `CORS_ORIGIN` and `TRUST_PROXY`. It is loaded with Node's built-in `process.loadEnvFile()` in `server/src/env.ts`, not dotenv. The server exits at startup if `DATABASE_URL` is missing.
 - In dev, `vite.config.ts` proxies `/api` to `localhost:3001`, so the browser makes same-origin requests and CORS is not used. In production, the frontend reads `VITE_API_URL` (typed in `src/vite-env.d.ts`) and the API must list the frontend origin in `CORS_ORIGIN`.
 - The browser never talks to the database. Only `server/` holds the connection string.
+- **Deployment:** Render's free plan, both services defined in `render.yaml` (a Blueprint).
+  - `hot-potato-game-api` is a Node web service with `rootDir: server`. Its build is `npm ci --include=dev && npm run build`: `--include=dev` is required because `NODE_ENV=production` would otherwise skip TypeScript. Its health check is `/api/health`.
+  - `hot-potato-game` is a static site serving `dist/`, with an SPA rewrite to `/index.html`.
+  - Secrets and URLs (`DATABASE_URL`, `CORS_ORIGIN`, `VITE_API_URL`) are `sync: false`, so they are entered in the dashboard and never in the file. Never put a secret in `render.yaml`.
+  - `VITE_API_URL` is baked in at build time.
+  - The free API sleeps when idle. `useIsSlow()` (`src/components/useIsSlow.ts`) switches the leaderboard and form loading text to "Waking up the server…" after 4 s. The fetch timeout is 60 s.
 
 ## Architecture
 

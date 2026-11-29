@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
+import { useIsSlow } from "./useIsSlow";
 import { ApiError, submitScore, type SubmitScoreResult } from "../api/leaderboard";
 import {
   NAME_MAX_LENGTH,
@@ -32,6 +33,8 @@ export default function ScoreForm({ jumps, onSubmitted, onSkip }: ScoreFormProps
   // State updates are async, so a fast double click could slip past
   // `isSubmitting`. A ref blocks the second click immediately.
   const inFlight = useRef(false);
+  // The free API host sleeps when idle; explain a slow first save.
+  const isSlow = useIsSlow(isSubmitting);
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -122,8 +125,13 @@ export default function ScoreForm({ jumps, onSubmitted, onSkip }: ScoreFormProps
         {fieldErrors.jumps && <div style={{ color: ERROR_RED }}>{fieldErrors.jumps}</div>}
 
         <button type="submit" disabled={isSubmitting} style={buttonStyle(isSubmitting)}>
-          {isSubmitting ? "Saving…" : "Submit"}
+          {isSubmitting ? (isSlow ? "Waking up the server…" : "Saving…") : "Submit"}
         </button>
+        {isSlow && (
+          <div role="status" style={{ fontSize: "13px", color: "#5D4037" }}>
+            The server was asleep. This can take up to a minute the first time.
+          </div>
+        )}
       </form>
 
       {submitError && (

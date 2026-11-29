@@ -12,7 +12,8 @@ export const DATABASE_URL = process.env.DATABASE_URL ?? "";
 export const PORT = Number(process.env.PORT) || 3001;
 export const CORS_ORIGINS = (process.env.CORS_ORIGIN ?? "")
   .split(",")
-  .map((origin) => origin.trim())
+  // Browsers send origins without a trailing slash; tolerate one pasted by mistake.
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
   .filter(Boolean);
 export const TRUST_PROXY = process.env.TRUST_PROXY === "1";
 

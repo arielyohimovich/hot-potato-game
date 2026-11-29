@@ -91,15 +91,13 @@ server/
 
 ## Deploying
 
-Both parts can run on free tiers:
-- **API:** a [Render](https://render.com) free web service.
-  - Root directory: `server`
-  - Build command: `npm ci && npm run build`
-  - Start command: `npm start`
-  - Environment variables: `DATABASE_URL`, `CORS_ORIGIN` (your frontend's URL) and `TRUST_PROXY=1`
+Both parts run on [Render](https://render.com)'s free plan, defined in [`render.yaml`](render.yaml) (a Render Blueprint). In the dashboard, choose **New → Blueprint** and pick this repo.
+- **`hot-potato-game-api`** is a web service in `server/`. It needs `DATABASE_URL` (your Neon pooled connection string) and `CORS_ORIGIN` (the game's URL). Its health check is `/api/health`.
+- **`hot-potato-game`** is a static site built from the repo root and served from `dist/`. It needs `VITE_API_URL` (the API's URL). That value is baked in at build time, so redeploy the site after changing it.
 
-  The free plan sleeps when idle, so the first request after a break can take up to a minute.
-- **Frontend:** Vercel, Netlify, or a Render static site, built with `npm run build`. Set `VITE_API_URL` to the API's URL.
+Run `npm run db:migrate` once against the production database to create the table.
+
+The free API sleeps when idle, so the first request after a break can take up to a minute. The game shows "Waking up the server…" while it waits.
 
 ## Credits
 
