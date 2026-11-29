@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Hot Potato favicon. Same colors as the in-game potato (GameCanvas.tsx):
+       radial gradient #d2a679 -> #a97442 -> #5c3b1e, spots #4a2c15.
+       Spots are larger than in-game so they survive at 16x16. -->
+  <defs>
+    <radialGradient id="skin" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="30" fx="-7" fy="-7">
+      <stop offset="0" stop-color="#d2a679"/>
+      <stop offset="0.5" stop-color="#a97442"/>
+      <stop offset="1" stop-color="#5c3b1e"/>
+    </radialGradient>
+    <linearGradient id="flame" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#ff5a14"/>
+      <stop offset="1" stop-color="#ff9f1c"/>
+    </linearGradient>
+  </defs>
+
+  <g transform="translate(31 41) rotate(-18)">
+    <ellipse rx="25" ry="18.5" fill="url(#skin)" stroke="#3d2412" stroke-width="1.5"/>
+    <ellipse cx="-10" cy="-8" rx="7.5" ry="3.5" fill="#fff" opacity="0.3"/>
+    <g fill="#4a2c15">
+      <circle cx="-11" cy="2" r="3.4"/>
+      <circle cx="8" cy="5" r="2.9"/>
+      <circle cx="-1" cy="10" r="2.7"/>
+    </g>
+  </g>
+
+  <path fill="url(#flame)" d="M33 29 C23 29 20 20 24.5 12.5 C25.5 16.5 27.5 18 29.5 17 C28 11 31 5.5 35.5 1.5 C35.5 7.5 38.5 10.5 40.5 12.5 C41.5 10.5 41.5 9 41.5 7.5 C46.5 13 47.5 22.5 41 26.5 C38.5 28.3 36 29 33 29 Z"/>
+  <path fill="#ffd23f" d="M33.5 27.5 C28.5 27.5 27 22 30 17.5 C30.5 20.5 32 21 33.5 20 C33.5 16.5 35.5 13.5 36.5 11.5 C38.5 15.5 41 19 39 23.5 C37.8 26 35.8 27.5 33.5 27.5 Z"/>
+</svg>
