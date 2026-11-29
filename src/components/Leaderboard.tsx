@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useIsSlow } from "./useIsSlow";
 import {
   fetchLeaderboard,
   type LeaderboardEntry,
@@ -78,6 +79,8 @@ export default function Leaderboard({ player, jumps, onPlayAgain }: LeaderboardP
   const [state, setState] = useState<LoadState>({ status: "loading" });
   // Bumping this re-runs the fetch effect (used by Retry).
   const [attempt, setAttempt] = useState(0);
+  // The free API host sleeps when idle; say so if the first load is slow.
+  const isSlow = useIsSlow(state.status === "loading");
 
   useEffect(() => {
     let cancelled = false;
@@ -112,7 +115,9 @@ export default function Leaderboard({ player, jumps, onPlayAgain }: LeaderboardP
 
       {state.status === "loading" && (
         <p role="status" style={{ padding: "30px 0" }}>
-          Loading leaderboard…
+          {isSlow
+            ? "Waking up the server… This can take up to a minute the first time."
+            : "Loading leaderboard…"}
         </p>
       )}
 
