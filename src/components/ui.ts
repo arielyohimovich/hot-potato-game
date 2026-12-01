@@ -104,23 +104,28 @@ export const linkButtonStyle: CSSProperties = {
   touchAction: "manipulation",
 };
 
-/** Outline button for secondary actions, so the orange button stays the main one. */
-export const secondaryButtonStyle: CSSProperties = {
+/**
+ * Small solid button for the Game over card's top-left corner. Same orange and
+ * font as the main buttons, but smaller, so Submit stays the main action.
+ */
+export const cornerButtonStyle: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
-  gap: "5px",
   minHeight: TOUCH_TARGET,
   minWidth: TOUCH_TARGET,
   boxSizing: "border-box",
-  padding: "0 8px",
-  background: "transparent",
-  border: "2px solid #8D6E63",
+  padding: "0 10px",
+  border: "none",
   borderRadius: "10px",
-  color: "#5D4037",
-  fontSize: "13px",
-  fontWeight: "bold",
-  cursor: "pointer",
+  backgroundColor: ORANGE,
+  color: "white",
+  fontFamily: "Arial, sans-serif",
+  fontSize: "14px",
+  letterSpacing: "1px",
+  textTransform: "uppercase",
+  whiteSpace: "nowrap",
+  boxShadow: "1px 1px 3px rgba(0,0,0,0.3)",
   touchAction: "manipulation",
 };
 
