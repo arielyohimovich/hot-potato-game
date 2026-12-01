@@ -38,23 +38,30 @@ html, body {
   white-space: nowrap;
 }
 
-/* On narrow screens the skip button is icon-only (it keeps its aria-label),
-   so it can't collide with the "Game over!" title. */
+/* Game over card's corner button: "PLAY AGAIN" text on wide screens; on
+   narrow ones only a replay icon fits beside the "Game over!" title (the
+   button keeps its aria-label). */
+.corner-icon {
+  display: none;
+}
 @media (max-width: 599px) {
-  .skip-label {
+  .corner-label {
     display: none;
+  }
+  .corner-icon {
+    display: block;
   }
 }
 
-.secondary-button:hover:not(:disabled) {
-  background: rgba(141, 110, 99, 0.12);
+.corner-button:hover:not(:disabled) {
+  filter: brightness(1.08);
 }
-.secondary-button:focus-visible {
-  outline: 3px solid #5d4037;
+.corner-button:focus-visible {
+  outline: 3px solid #3e2723;
   outline-offset: 2px;
 }
-.secondary-button:disabled {
-  opacity: 0.5;
+.corner-button:disabled {
+  opacity: 0.6;
 }
 
 /* Score text follows the sky scene's colors (light at night / in storms). */

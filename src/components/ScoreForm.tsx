@@ -16,7 +16,7 @@ import {
   fieldErrorStyle,
   inputStyle,
   linkButtonStyle,
-  secondaryButtonStyle,
+  cornerButtonStyle,
   TOUCH_TARGET,
 } from "./ui";
 
@@ -33,23 +33,24 @@ interface ScoreFormProps {
   onSkip: () => void;
 }
 
-// Small trophy outline for the skip button (decorative; the button has an aria-label).
-function TrophyIcon() {
+// Circular "replay" arrow, shown instead of the label on narrow screens.
+function ReplayIcon() {
   return (
     <svg
-      width="18"
-      height="18"
+      className="corner-icon"
+      width="20"
+      height="20"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2"
+      strokeWidth="2.5"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
       focusable="false"
     >
-      <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z" />
-      <path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3" />
+      <path d="M3 12a9 9 0 1 0 3-6.7" />
+      <path d="M3 3v6h6" />
     </svg>
   );
 }
@@ -102,24 +103,25 @@ export default function ScoreForm({
   return (
     <div style={cardStyle}>
       {/* Pinned to the card's top-left corner, inside its padding, so it never
-          pushes the centered title. Icon-only on narrow screens (index.css). */}
+          pushes the centered title. Text on wide screens, a replay icon on
+          narrow ones (index.css). Goes to the leaderboard without saving. */}
       <button
         type="button"
-        className="secondary-button"
+        className="corner-button"
         onClick={onSkip}
         disabled={isSubmitting}
-        aria-label="View leaderboard without saving"
+        aria-label="Play again (view leaderboard without saving)"
         title="View leaderboard without saving"
         style={{
-          ...secondaryButtonStyle,
+          ...cornerButtonStyle,
           position: "absolute",
           top: CARD_PADDING,
           left: "10px",
           cursor: isSubmitting ? "not-allowed" : "pointer",
         }}
       >
-        <TrophyIcon />
-        <span className="skip-label">Leaderboard</span>
+        <ReplayIcon />
+        <span className="corner-label">Play again</span>
       </button>
       {/* As tall as the skip button, so the text below always clears it. */}
       <h2
