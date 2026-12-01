@@ -104,6 +104,26 @@ export const linkButtonStyle: CSSProperties = {
   touchAction: "manipulation",
 };
 
+/** Outline button for secondary actions, so the orange button stays the main one. */
+export const secondaryButtonStyle: CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: "5px",
+  minHeight: TOUCH_TARGET,
+  minWidth: TOUCH_TARGET,
+  boxSizing: "border-box",
+  padding: "0 8px",
+  background: "transparent",
+  border: "2px solid #8D6E63",
+  borderRadius: "10px",
+  color: "#5D4037",
+  fontSize: "13px",
+  fontWeight: "bold",
+  cursor: "pointer",
+  touchAction: "manipulation",
+};
+
 export const fieldErrorStyle: CSSProperties = {
   color: ERROR_RED,
   fontSize: "14px",

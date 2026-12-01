@@ -51,7 +51,7 @@ There is no test framework. The frontend `tsconfig.app.json` is strict, with `no
   - **Reduced motion.** `prefers-reduced-motion` is watched live through `setReducedMotion()`. With it on, scene changes are instant, stars don't twinkle, haze and sun rays don't move, rain is lighter and slower with no splashes, and there's no lightning. Lightning is otherwise a soft wash (at most 15% white over the sky) at least 6 s apart. Don't add hard flashes.
   - The sky state lives in `useState(() => createSky(…))`, a stable object that is listed in the loop effect's dependencies without ever restarting it. `startRound()` calls `resetSky()`, so PLAY AGAIN snaps back to the first scene.
   - **Dev only:** `?scene=<id>` (`day`, `night`, `storm`, `rainbow`, `sun`) or `?scene=<1-5>` starts the cycle at that scene (`START_SCENE` in `GameCanvas`). It's guarded by `import.meta.env.DEV`, so production builds ignore it. It's temporary; remove it once the scenes are signed off.
-- **`src/components/GameCanvas.tsx`**: owns the round lifecycle as a single `phase`: `menu → countdown → playing → submit → leaderboard`, and PLAY AGAIN goes back to `countdown`.
+- **`src/components/GameCanvas.tsx`**: owns the round lifecycle as a single `phase`: `menu → countdown → playing → submit → leaderboard`, and PLAY AGAIN goes back to `countdown`. "Save my score" on an unsaved leaderboard goes back to `submit`.
   - `phase` is React state for rendering. `phaseRef` mirrors it for the animation loop and mouse handler, which are set up once in a single effect and never restart. Always change the phase through `goTo()`, which updates both. Don't add state to that effect's dependencies: re-running it restarts the loop, and a restart without cancelling is the old stacked-loop bug.
   - Mutable per-frame data (game state, particles, audio, jump cooldown, viewport) lives in refs. The HUD score is React state, updated only when a jump happens.
   - Canvas sizing: a `ResizeObserver` on `.game-root` sets the backing size to CSS size × `devicePixelRatio`, capped at 2. Sizing is not React state, so resizing doesn't re-render.
@@ -60,7 +60,7 @@ There is no test framework. The frontend `tsconfig.app.json` is strict, with `no
     - Touch and pen jump by tapping within `TOUCH_JUMP_RADIUS` (1.5× the mouse radius).
     - Touch deliberately requires a tap near the potato, not anywhere, so phone and desktop players compete fairly on the shared leaderboard.
   - Audio unlocks on mouse `pointerdown`, touch `pointerup` or `keydown`. iOS doesn't count a touch `pointerdown` as a user gesture.
-  - `startRound()` is the only way a round begins (used by both Start and PLAY AGAIN). It resets the game state, particles, cooldown, sky scene, sounds and the previous submission. Add any new per-round state there.
+  - `startRound()` is the only way a round begins (used by both Start and PLAY AGAIN). It resets the game state, particles, cooldown, sky scene, sounds, the previous submission and the form's name/email. Add any new per-round state there.
   - The countdown uses one `setTimeout` per tick, keyed on `[phase, countdown]`, so the effect cleanup cancels pending ticks.
 - **Responsive rules**:
   - `index.html` sets `viewport-fit=cover`; UI stays inside `env(safe-area-inset-*)` using the `SAFE_*` constants in `ui.ts`. Zoom is not disabled in the meta tag (accessibility); the canvas blocks it with `touch-action: none` (`index.css`).
@@ -70,6 +70,8 @@ There is no test framework. The frontend `tsconfig.app.json` is strict, with `no
   - Cards scroll inside themselves on short screens. The leaderboard keeps PLAY AGAIN in a footer pinned to the card's bottom (`stickyCardFooterStyle`).
   - Leaderboard names use `table-layout: fixed`, an ellipsis, and `dir="auto"` so right-to-left names are shortened at their end.
 - **`ScoreForm.tsx` / `Leaderboard.tsx`**: the overlay cards. They share inline styles from `ui.ts` (the cream/orange look). The form validates on the client, blocks double submits with a ref, and offers "Skip to leaderboard" if saving fails. The leaderboard has loading, error + retry, and empty states. It highlights the row whose `id` matches the player's best game id, and if that row isn't in the top 12, shows the player's rank below the table.
+  - **Skipping the save.** The Game over card has a secondary outline button (trophy + "Leaderboard") pinned to its top-left corner, inside the card padding. It goes `submit → leaderboard` without saving or validating (disabled while a submit is in flight). Below 600px wide its label is hidden (`.skip-label` in `index.css`) and it is a 44×44 icon button with an aria-label, so it never collides with the title; the title row is 44px tall so the text below clears the button.
+  - With no submission (`player === null`), the leaderboard shows "This round: X jumps (not saved)", highlights no row, and adds a "Save my score" link above PLAY AGAIN that goes back to `submit`. The round's score is `finalJumps`; the name and email live in `GameCanvas` state (not in `ScoreForm`) so they survive the round trip.
 - **`src/api/leaderboard.ts`**: `fetch` wrappers. Every failure (network, timeout, non-2xx) becomes an `ApiError`, so UI code only needs one `catch`.
 - `App.tsx` renders `GameCanvas` directly. `src/pages/GamePage.tsx` is not used.
 

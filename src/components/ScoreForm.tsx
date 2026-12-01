@@ -9,24 +9,60 @@ import {
 } from "../shared/validation";
 import {
   buttonStyle,
+  CARD_PADDING,
   cardStyle,
   cardTitleStyle,
   ERROR_RED,
   fieldErrorStyle,
   inputStyle,
   linkButtonStyle,
+  secondaryButtonStyle,
+  TOUCH_TARGET,
 } from "./ui";
 
 interface ScoreFormProps {
   jumps: number;
+  // Name and email live in GameCanvas, so they survive a trip to the
+  // leaderboard and back ("Save my score"). Cleared by startRound().
+  name: string;
+  email: string;
+  onNameChange: (name: string) => void;
+  onEmailChange: (email: string) => void;
   onSubmitted: (result: SubmitScoreResult) => void;
-  /** Go to the leaderboard without saving (e.g. when the server is down). */
+  /** Go to the leaderboard without saving or validating. */
   onSkip: () => void;
 }
 
-export default function ScoreForm({ jumps, onSubmitted, onSkip }: ScoreFormProps) {
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+// Small trophy outline for the skip button (decorative; the button has an aria-label).
+function TrophyIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z" />
+      <path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3" />
+    </svg>
+  );
+}
+
+export default function ScoreForm({
+  jumps,
+  name,
+  email,
+  onNameChange,
+  onEmailChange,
+  onSubmitted,
+  onSkip,
+}: ScoreFormProps) {
   const [fieldErrors, setFieldErrors] = useState<ScoreFormErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -65,7 +101,38 @@ export default function ScoreForm({ jumps, onSubmitted, onSkip }: ScoreFormProps
 
   return (
     <div style={cardStyle}>
-      <h2 style={cardTitleStyle}>Game over!</h2>
+      {/* Pinned to the card's top-left corner, inside its padding, so it never
+          pushes the centered title. Icon-only on narrow screens (index.css). */}
+      <button
+        type="button"
+        className="secondary-button"
+        onClick={onSkip}
+        disabled={isSubmitting}
+        aria-label="View leaderboard without saving"
+        title="View leaderboard without saving"
+        style={{
+          ...secondaryButtonStyle,
+          position: "absolute",
+          top: CARD_PADDING,
+          left: "10px",
+          cursor: isSubmitting ? "not-allowed" : "pointer",
+        }}
+      >
+        <TrophyIcon />
+        <span className="skip-label">Leaderboard</span>
+      </button>
+      {/* As tall as the skip button, so the text below always clears it. */}
+      <h2
+        style={{
+          ...cardTitleStyle,
+          minHeight: TOUCH_TARGET,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        Game over!
+      </h2>
       <p style={{ margin: "0 0 20px" }}>
         You jumped <strong>{jumps}</strong> {jumps === 1 ? "time" : "times"}. Save your score to
         the global leaderboard.
@@ -84,7 +151,7 @@ export default function ScoreForm({ jumps, onSubmitted, onSkip }: ScoreFormProps
             autoComplete="name"
             maxLength={NAME_MAX_LENGTH}
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => onNameChange(e.target.value)}
             disabled={isSubmitting}
             aria-invalid={Boolean(fieldErrors.name)}
             aria-describedby={fieldErrors.name ? "name-error" : undefined}
@@ -106,7 +173,7 @@ export default function ScoreForm({ jumps, onSubmitted, onSkip }: ScoreFormProps
             autoComplete="email"
             maxLength={EMAIL_MAX_LENGTH}
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => onEmailChange(e.target.value)}
             disabled={isSubmitting}
             aria-invalid={Boolean(fieldErrors.email)}
             aria-describedby={fieldErrors.email ? "email-error" : undefined}

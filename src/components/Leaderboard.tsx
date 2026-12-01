@@ -11,6 +11,7 @@ import {
   cardTitleStyle,
   DEEP_ORANGE,
   ERROR_RED,
+  linkButtonStyle,
   ORANGE,
   stickyCardFooterStyle,
 } from "./ui";
@@ -21,6 +22,8 @@ interface LeaderboardProps {
   /** This round's score (shown even if it wasn't saved). */
   jumps: number;
   onPlayAgain: () => void;
+  /** Back to the form with this round's score (shown only when not saved). */
+  onSaveScore: () => void;
 }
 
 type LoadState =
@@ -75,7 +78,12 @@ function NameCell({ name, isPlayer }: { name: string; isPlayer: boolean }) {
   );
 }
 
-export default function Leaderboard({ player, jumps, onPlayAgain }: LeaderboardProps) {
+export default function Leaderboard({
+  player,
+  jumps,
+  onPlayAgain,
+  onSaveScore,
+}: LeaderboardProps) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   // Bumping this re-runs the fetch effect (used by Retry).
   const [attempt, setAttempt] = useState(0);
@@ -111,6 +119,7 @@ export default function Leaderboard({ player, jumps, onPlayAgain }: LeaderboardP
       <p style={{ margin: "0 0 15px" }}>
         This round: <strong>{jumps}</strong> {jumps === 1 ? "jump" : "jumps"}
         {player?.isPersonalBest && jumps > 0 && " · New personal best!"}
+        {!player && " (not saved)"}
       </p>
 
       {state.status === "loading" && (
@@ -173,13 +182,16 @@ export default function Leaderboard({ player, jumps, onPlayAgain }: LeaderboardP
         </p>
       )}
 
-      {!player && state.status === "ready" && (
-        <p style={{ marginTop: "15px", fontSize: "14px", color: "#5D4037" }}>
-          This round's score wasn't saved.
-        </p>
-      )}
-
       <div style={stickyCardFooterStyle}>
+        {!player && (
+          <button
+            type="button"
+            onClick={onSaveScore}
+            style={{ ...linkButtonStyle, display: "block", margin: "0 auto 8px" }}
+          >
+            Save my score
+          </button>
+        )}
         <button
           type="button"
           onClick={onPlayAgain}

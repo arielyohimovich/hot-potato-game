@@ -62,6 +62,9 @@ export default function GameCanvas() {
   const [score, setScore] = useState(0);
   const [finalJumps, setFinalJumps] = useState(0);
   const [submission, setSubmission] = useState<SubmitScoreResult | null>(null);
+  // Score form fields, kept here so they survive leaderboard -> "Save my score".
+  const [playerName, setPlayerName] = useState("");
+  const [playerEmail, setPlayerEmail] = useState("");
 
   const particlesRef = useRef<Particle[]>([]);
   const smokeParticlesRef = useRef<SmokeParticle[]>([]);
@@ -359,7 +362,7 @@ export default function GameCanvas() {
 
   // Fresh round: used by both Start and PLAY AGAIN, so a replay is identical to
   // a first game. Resets score, potato, gravity, particles, jump cooldown,
-  // sounds and the previous submission. The pending countdown timeout (if any)
+  // sounds, the previous submission and the form fields. The pending countdown timeout (if any)
   // is cleared by the countdown effect's cleanup; the animation loop keeps
   // running and simply picks up the new game state.
   const startRound = useCallback(() => {
@@ -377,6 +380,8 @@ export default function GameCanvas() {
     }
 
     setSubmission(null);
+    setPlayerName("");
+    setPlayerEmail("");
     setScore(0);
     setFinalJumps(0);
     setCountdown(COUNTDOWN_FROM);
@@ -392,6 +397,7 @@ export default function GameCanvas() {
   );
 
   const handleSkip = useCallback(() => goTo("leaderboard"), [goTo]);
+  const handleSaveScore = useCallback(() => goTo("submit"), [goTo]);
 
   // Score text style for the current sky (re-renders only when the score changes).
   const hud = SCENES[sceneIndexForScore(score, START_SCENE)].hud;
@@ -486,11 +492,24 @@ export default function GameCanvas() {
       )}
 
       {phase === "submit" && (
-        <ScoreForm jumps={finalJumps} onSubmitted={handleSubmitted} onSkip={handleSkip} />
+        <ScoreForm
+          jumps={finalJumps}
+          name={playerName}
+          email={playerEmail}
+          onNameChange={setPlayerName}
+          onEmailChange={setPlayerEmail}
+          onSubmitted={handleSubmitted}
+          onSkip={handleSkip}
+        />
       )}
 
       {phase === "leaderboard" && (
-        <Leaderboard player={submission} jumps={finalJumps} onPlayAgain={startRound} />
+        <Leaderboard
+          player={submission}
+          jumps={finalJumps}
+          onPlayAgain={startRound}
+          onSaveScore={handleSaveScore}
+        />
       )}
     </div>
   );
