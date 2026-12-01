@@ -38,6 +38,25 @@ html, body {
   white-space: nowrap;
 }
 
+/* On narrow screens the skip button is icon-only (it keeps its aria-label),
+   so it can't collide with the "Game over!" title. */
+@media (max-width: 599px) {
+  .skip-label {
+    display: none;
+  }
+}
+
+.secondary-button:hover:not(:disabled) {
+  background: rgba(141, 110, 99, 0.12);
+}
+.secondary-button:focus-visible {
+  outline: 3px solid #5d4037;
+  outline-offset: 2px;
+}
+.secondary-button:disabled {
+  opacity: 0.5;
+}
+
 /* Score text follows the sky scene's colors (light at night / in storms). */
 .hud-score {
   transition: color 1.5s ease, text-shadow 1.5s ease;
